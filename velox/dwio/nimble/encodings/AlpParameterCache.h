@@ -21,62 +21,56 @@
 #include <string>
 #include <vector>
 
+#include "velox/dwio/nimble/encodings/AlpParameterSearch.h"
+
 namespace facebook::nimble {
 
-/// Remembers the (exponent, factor) pairs that ALP parameter searches selected
-/// while one stream is encoded, so that a search of the same input returns the
-/// remembered pair instead of searching again.
+/// State that AlpParameterSearch::select() keeps for one floating-point
+/// stream, in two independent parts.
 ///
-/// Encoding one floating-point stream searches the same input several times.
-/// For example, when RLE wins for a stream of 100 floats with 60 runs, the
-/// writer searches the 60 run values to estimate RLE's size, again to select
-/// the encoding of the run values, and again when ALP encodes them. A search's
-/// result depends only on its sample values and on the estimated bits of one
-/// exception, which together form the key, so a remembered pair is the pair
-/// the search would select.
+/// Searches: the pairs selected for the last kCapacity samples. Encoding one
+/// stream searches the same sample several times. For example, when RLE wins
+/// for a stream of 100 floats with 60 runs, the 60 run values are searched to
+/// estimate RLE's size, again to select the encoding of the run values, and
+/// again when ALP encodes them. A search's result depends only on its sample
+/// and on the estimated bits of one exception, which together form the key, so
+/// a remembered pair is the pair the search would select. Encoded bytes do not
+/// change.
 ///
-/// Holds the last kCapacity searches. Not thread-safe: one stream encode uses
-/// it at a time.
+/// Candidates: when 'maxCandidateReuses' is positive, the candidate pairs of
+/// the stream's last full search, which up to that many later searches
+/// compare instead of searching every pair, as the ALP paper does across the
+/// vectors of a row group. A writer that keeps one cache per stream across
+/// stripes then searches each stream fully about once every
+/// 'maxCandidateReuses' searches. Reused candidates can select a different
+/// pair than a full search would.
 ///
-/// Optionally also keeps the candidate pairs of the stream's last full search,
-/// for later searches to compare instead of searching every pair, as the ALP
-/// paper does across the vectors of a row group. A writer that keeps one cache
-/// per stream across stripes then searches each stream fully about once every
-/// 'maxCandidateReuses' searches. Unlike remembered searches, reused
-/// candidates can select a different pair than a full search would.
+/// Not thread-safe: one stream encode uses it at a time.
 class AlpParameterCache {
  public:
-  /// An ALP (exponent, factor) pair.
-  struct Parameters {
-    uint8_t exponent{0};
-    uint8_t factor{0};
-
-    bool operator==(const Parameters& other) const = default;
-  };
-
   /// The pairs a full search compared on its whole sample, and the estimated
   /// bits per sampled value of the pair it selected.
   struct Candidates {
-    std::vector<Parameters> pairs;
+    std::vector<AlpParameters> pairs;
     double bitsPerValue{0};
   };
 
   /// Creates a cache that reuses the candidates of a full search up to
   /// 'maxCandidateReuses' times. 0 keeps no candidates.
-  explicit AlpParameterCache(uint32_t maxCandidateReuses = 0);
+  explicit AlpParameterCache(uint32_t maxCandidateReuses);
 
-  /// Returns the pair a search of 'sample', the bytes of its sample values,
-  /// with 'exceptionBits' per exception selected, if remembered.
-  std::optional<Parameters> find(
+  /// Returns the pair selected for 'sample', the bytes of the sampled values,
+  /// with 'exceptionBits' per exception, if remembered.
+  std::optional<AlpParameters> find(
       std::span<const std::byte> sample,
       uint64_t exceptionBits) const;
 
-  /// Remembers that a search of 'sample' with 'exceptionBits' selected
-  /// 'parameters', replacing the oldest search when full.
+  /// Remembers that 'parameters' were selected for 'sample' with
+  /// 'exceptionBits', replacing the oldest search when full.
   void add(
       std::span<const std::byte> sample,
       uint64_t exceptionBits,
-      Parameters parameters);
+      AlpParameters parameters);
 
   /// Forgets every search. Keeps the candidates.
   void clearSearches();
@@ -86,7 +80,8 @@ class AlpParameterCache {
   /// they were reused 'maxCandidateReuses' times since they were set.
   const Candidates* reuseCandidates();
 
-  /// Keeps the candidates of a full search, replacing earlier ones.
+  /// Keeps the candidates of a full search, replacing earlier ones. Does
+  /// nothing when 'maxCandidateReuses' is 0.
   void setCandidates(Candidates candidates);
 
  private:
@@ -94,15 +89,15 @@ class AlpParameterCache {
   struct Search {
     // Estimated bits of one exception.
     uint64_t exceptionBits{0};
-    // Bytes of the sample values.
+    // Bytes of the sampled values.
     std::string sample;
     // Selected pair.
-    Parameters parameters;
+    AlpParameters parameters;
   };
 
   // Searches remembered. A stream encode searches a handful of distinct
-  // inputs: the values, the dictionary alphabet and the run values, and those
-  // of their children.
+  // samples: the values, the dictionary alphabet and the run values, and
+  // those of their children.
   static constexpr size_t kCapacity{8};
 
   // Reuses of one set of candidates before a full search replaces them.
@@ -111,6 +106,7 @@ class AlpParameterCache {
   std::vector<Search> searches_;
   // Slot add() replaces next once 'searches_' is full.
   size_t nextSlot_{0};
+
   std::optional<Candidates> candidates_;
   // Times reuseCandidates() returned 'candidates_'.
   uint32_t numCandidateReuses_{0};

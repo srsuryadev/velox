@@ -29,9 +29,9 @@ std::span<const std::byte> bytesOf(const std::array<float, 3>& values) {
 }
 
 TEST(AlpParameterCacheTest, findsWhatWasAdded) {
-  AlpParameterCache cache;
+  AlpParameterCache cache{/*maxCandidateReuses=*/0};
   const std::array<float, 3> sample{0.5f, 1.25f, 2.75f};
-  const AlpParameterCache::Parameters parameters{.exponent = 2, .factor = 0};
+  const AlpParameters parameters{.exponent = 2, .factor = 0};
 
   EXPECT_FALSE(cache.find(bytesOf(sample), /*exceptionBits=*/40).has_value());
   cache.add(bytesOf(sample), /*exceptionBits=*/40, parameters);
@@ -39,7 +39,7 @@ TEST(AlpParameterCacheTest, findsWhatWasAdded) {
 }
 
 TEST(AlpParameterCacheTest, keyIncludesSampleAndExceptionBits) {
-  AlpParameterCache cache;
+  AlpParameterCache cache{/*maxCandidateReuses=*/0};
   const std::array<float, 3> sample{0.5f, 1.25f, 2.75f};
   cache.add(bytesOf(sample), /*exceptionBits=*/40, {.exponent = 2});
 
@@ -49,7 +49,7 @@ TEST(AlpParameterCacheTest, keyIncludesSampleAndExceptionBits) {
 }
 
 TEST(AlpParameterCacheTest, replacesOldestWhenFull) {
-  AlpParameterCache cache;
+  AlpParameterCache cache{/*maxCandidateReuses=*/0};
   // Adds one more search than the cache holds.
   for (int i = 0; i <= 8; ++i) {
     const std::array<float, 3> sample{static_cast<float>(i), 0.0f, 0.0f};
@@ -77,7 +77,7 @@ TEST(AlpParameterCacheTest, reusesCandidatesUpToTheLimit) {
   AlpParameterCache cache{/*maxCandidateReuses=*/2};
   EXPECT_EQ(cache.reuseCandidates(), nullptr);
 
-  const std::vector<AlpParameterCache::Parameters> pairs{
+  const std::vector<AlpParameters> pairs{
       {.exponent = 2}, {.exponent = 3, .factor = 1}};
   cache.setCandidates({.pairs = pairs, .bitsPerValue = 7});
   for (int i = 0; i < 2; ++i) {
@@ -93,7 +93,7 @@ TEST(AlpParameterCacheTest, reusesCandidatesUpToTheLimit) {
 }
 
 TEST(AlpParameterCacheTest, keepsNoCandidatesWithoutReuses) {
-  AlpParameterCache cache;
+  AlpParameterCache cache{/*maxCandidateReuses=*/0};
   cache.setCandidates({.pairs = {{.exponent = 2}}, .bitsPerValue = 7});
   EXPECT_EQ(cache.reuseCandidates(), nullptr);
 }

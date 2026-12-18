@@ -35,6 +35,7 @@ add_executable(
   ALPEncodingTest.cpp
   ALPEncodingViewTest.cpp
   AlpParameterCacheTest.cpp
+  AlpParameterSearchTest.cpp
   BufferedEncodingTest.cpp
   BlockBitPackingEncodingViewTest.cpp
   BlockBitPackingV2EncodingViewTest.cpp

@@ -31,7 +31,7 @@ std::string_view asStringView(std::span<const std::byte> bytes) {
 AlpParameterCache::AlpParameterCache(uint32_t maxCandidateReuses)
     : maxCandidateReuses_{maxCandidateReuses} {}
 
-std::optional<AlpParameterCache::Parameters> AlpParameterCache::find(
+std::optional<AlpParameters> AlpParameterCache::find(
     std::span<const std::byte> sample,
     uint64_t exceptionBits) const {
   const auto key = asStringView(sample);
@@ -46,7 +46,7 @@ std::optional<AlpParameterCache::Parameters> AlpParameterCache::find(
 void AlpParameterCache::add(
     std::span<const std::byte> sample,
     uint64_t exceptionBits,
-    Parameters parameters) {
+    AlpParameters parameters) {
   Search search{
       .exceptionBits = exceptionBits,
       .sample = std::string{asStringView(sample)},

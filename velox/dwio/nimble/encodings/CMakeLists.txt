@@ -30,6 +30,7 @@ add_library(
   ALPEncoding.cpp
   ALPRDEncoding.cpp
   AlpParameterCache.cpp
+  AlpParameterSearch.cpp
   ConstantEncoding.cpp
   EncodingSliceFactory.cpp
   FsstEncoding.cpp
