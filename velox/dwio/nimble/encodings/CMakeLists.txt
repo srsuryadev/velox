@@ -30,6 +30,7 @@ add_library(
   ALPEncoding.cpp
   ALPRDEncoding.cpp
   AlpParameterCache.cpp
+  AlpParameterSearch.cpp
   ConstantEncoding.cpp
   EncodingSliceFactory.cpp
   FsstEncoding.cpp
@@ -151,6 +152,7 @@ add_library(
   ALPEncoding.h
   ALPRDEncoding.h
   AlpParameterCache.h
+  AlpParameterSearch.h
 )
 
 # FSST is vendored at velox/external/fsst and added by velox/CMakeLists.txt

@@ -850,6 +850,39 @@ Encoding::Options makeEncodingOptions(
   return encodingOptions;
 }
 
+// Keeps a stream's ALP candidate pairs across stripes when reuse is enabled.
+// Drops sampled values at the end of each encode so they do not stay in memory
+// between stripes.
+class EncodeAlpParameterCache {
+ public:
+  EncodeAlpParameterCache(
+      const WriterOptions& options,
+      const StreamData& streamData)
+      : streamCache_{
+            options.alpParameterCandidateReuses == 0
+                ? nullptr
+                : &streamContext(streamData.descriptor())
+                       .alpParameterCache(
+                           options.alpParameterCandidateReuses)} {}
+
+  EncodeAlpParameterCache(const EncodeAlpParameterCache&) = delete;
+  EncodeAlpParameterCache& operator=(const EncodeAlpParameterCache&) = delete;
+
+  ~EncodeAlpParameterCache() {
+    if (streamCache_ != nullptr) {
+      streamCache_->clearSearches();
+    }
+  }
+
+  AlpParameterCache* get() const {
+    return streamCache_;
+  }
+
+ private:
+  // The stream's own cache with candidate reuse on, else nullptr.
+  AlpParameterCache* const streamCache_;
+};
+
 bool hasDictionaryConfig(const StreamData& streamData) {
   const auto* streamContext =
       streamData.descriptor().context<WriterStreamContext>();
@@ -1223,23 +1256,11 @@ std::string_view encode(
 
   auto encodingOptions = makeEncodingOptions(
       context.options(), encodingScratchBufferPool, encodingBufferPool);
-  AlpParameterCache* streamAlpParameterCache{nullptr};
+  std::optional<EncodeAlpParameterCache> alpParameterCache;
   if constexpr (isFloatingPointType<T>()) {
-    const auto candidateReuses = context.options().alpParameterCandidateReuses;
-    if (candidateReuses > 0) {
-      streamAlpParameterCache = &streamContext(streamData.descriptor())
-                                     .alpParameterCache(candidateReuses);
-      encodingOptions.alpParameterCache = streamAlpParameterCache;
-    }
+    alpParameterCache.emplace(context.options(), streamData);
+    encodingOptions.alpParameterCache = alpParameterCache->get();
   }
-  // A stream's cache outlives this encode only to carry its candidate pairs to
-  // the next one. The searches it remembers hold value samples, so they are
-  // dropped when the encode ends instead of staying in memory between stripes.
-  SCOPE_EXIT {
-    if (streamAlpParameterCache != nullptr) {
-      streamAlpParameterCache->clearSearches();
-    }
-  };
   velox::common::testutil::TestValue::adjust(
       "facebook::nimble::Writer::encode", &encodingOptions);
 
