@@ -159,7 +159,9 @@ class Encoding {
 
     /// Optional cache of the ALP parameter searches of the stream being
     /// encoded. When set, a search of an input searched before returns the
-    /// remembered (exponent, factor) pair. Encoded bytes are unchanged.
+    /// remembered (exponent, factor) pair. Encoded bytes are unchanged unless
+    /// the cache reuses candidate pairs across encodes
+    /// (AlpParameterCache::maxCandidateReuses).
     AlpParameterCache* alpParameterCache = nullptr;
 
     /// FrequencyPartitionEncoding index type (cast to FreqPartIndexType).
