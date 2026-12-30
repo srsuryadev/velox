@@ -1180,6 +1180,7 @@ void configureDictionary(
     case Kind::Row:
     case Kind::FlatMap:
     case Kind::HybridFlatMap:
+    case Kind::KeyPack:
       NIMBLE_USER_FAIL(
           "Shared dictionary value must resolve to an integer or string "
           "scalar, array element, or map value, got {}.",
@@ -2097,6 +2098,15 @@ void initializeEncodingLayouts(
           initializeEncodingLayouts(
               arrayBuilder.elements(), encodingLayoutTree.child(0));
         }
+        break;
+      }
+      case Kind::KeyPack: {
+        NIMBLE_CHECK_EQ(
+            encodingLayoutTree.schemaKind(),
+            Kind::KeyPack,
+            "Incompatible encoding layout node. Expecting KeyPack node.");
+        SET_STREAM_CONTEXT(
+            typeBuilder.asKeyPack(), nullsDescriptor, KeyPack::NullsStream);
         break;
       }
       case Kind::FlatMap: {

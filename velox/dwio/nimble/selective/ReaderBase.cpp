@@ -128,6 +128,7 @@ void collectFieldIds(
   switch (nimbleType.kind()) {
     case Kind::Scalar:
     case Kind::TimestampMicroNano:
+    case Kind::KeyPack:
       return;
     case Kind::Row: {
       const auto& row = nimbleType.asRow();

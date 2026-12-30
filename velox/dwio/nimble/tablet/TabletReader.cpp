@@ -299,6 +299,7 @@ TabletReader::TabletReader(
             return loadStripeGroup(stripeGroupIndex);
           },
           options.pinMetadata},
+      retainLastStripeGroup_{options.retainLastStripeGroup},
       vectorIndexCache_{
           [this](const std::string& columnName) {
             return loadVectorIndex(columnName);
@@ -1101,6 +1102,9 @@ TabletReader::StripeGroupMetadata TabletReader::cacheStripeGroupMetadata(
     cached.chunkStats = chunkStatsCache_.getOrCreate(
         stripeGroupIndex,
         [&metadata](uint32_t) { return std::move(metadata.chunkStats); });
+  }
+  if (retainLastStripeGroup_) {
+    *lastStripeGroup_.wlock() = cached;
   }
   return cached;
 }
