@@ -9135,5 +9135,61 @@ TEST_F(ReadWithVisitorTest, encodingLevelSubIntSplitDeltaVisitor) {
   }
 }
 
+// PFOR and SimdForBitpack encode floating-point columns on their integer bit
+// patterns, as EncodingFactory::encode() allows, so the selective reader
+// dispatches them on the physical type.
+TEST_F(ReadWithVisitorTest, integralEncodingsOfFloatingPoint) {
+  const auto readBack = [&]<typename T>(const EncodingLayout& layout) {
+    SCOPED_TRACE(fmt::format("{} {}", layout.encodingType(), sizeof(T)));
+    constexpr vector_size_t kRows = 777;
+    // Mostly close bit patterns, with outliers that PFOR stores as
+    // exceptions.
+    auto input = makeRowVector({makeFlatVector<T>(
+        kRows,
+        [](vector_size_t row) {
+          return row % 97 == 0
+              ? static_cast<T>(-1e6 - row)
+              : static_cast<T>(1) + static_cast<T>(row % 64) / 128;
+        },
+        [](vector_size_t row) { return row % 11 == 0; })});
+    auto rowType = asRowType(input->type());
+    auto ctx = makeFileContext(input, makeSingleColumnWriterOptions(layout));
+    const auto captured = captureFirstColumnEncoding(*ctx);
+    ASSERT_TRUE(captured.has_value());
+    const auto encodingType = captured->encodingType() == EncodingType::Nullable
+        ? captured->child(EncodingIdentifiers::Nullable::Data)->encodingType()
+        : captured->encodingType();
+    ASSERT_EQ(encodingType, layout.encodingType());
+
+    auto scanSpec = std::make_shared<common::ScanSpec>("root");
+    scanSpec->addAllChildFields(*rowType);
+    auto root = buildReader(*ctx, rowType, *scanSpec);
+    // A row reader finalizes the projection before reading.
+    ctx->rowSizeTracker->finalizeProjection();
+    std::vector<vector_size_t> rows(kRows);
+    std::iota(rows.begin(), rows.end(), 0);
+    root->read(0, RowSet(rows.data(), rows.size()), nullptr);
+    VectorPtr result = BaseVector::create(rowType, 0, pool());
+    root->getValues(root->outputRows(), &result);
+    const auto column =
+        BaseVector::loadedVectorShared(result->as<RowVector>()->childAt(0));
+    ASSERT_EQ(column->size(), kRows);
+    for (vector_size_t row = 0; row < kRows; ++row) {
+      ASSERT_TRUE(column->equalValueAt(input->childAt(0).get(), row, row))
+          << "row " << row << ": " << column->toString(row);
+    }
+  };
+  const EncodingLayout pfor{
+      EncodingType::PFOR,
+      {},
+      CompressionType::Uncompressed,
+      {std::nullopt, std::nullopt}};
+  const EncodingLayout simdForBitpack{
+      EncodingType::SimdForBitpack, {}, CompressionType::Uncompressed};
+  for (const auto& layout : {pfor, simdForBitpack}) {
+    readBack.template operator()<float>(layout);
+    readBack.template operator()<double>(layout);
+  }
+}
 } // namespace
 } // namespace facebook::nimble
