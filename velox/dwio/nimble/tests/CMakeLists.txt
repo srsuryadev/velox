@@ -91,6 +91,9 @@ add_executable(
   StreamDataTest.cpp
   StreamLabelsTest.cpp
   TypeTest.cpp
+  WhiteBoxCandidatesTest.cpp
+  WhiteBoxColumnConfigTest.cpp
+  WhiteBoxSelectionTest.cpp
   BatchReaderTest.cpp
   WriterTest.cpp
   FieldWriterStatsTest.cpp
